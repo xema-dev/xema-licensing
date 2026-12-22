@@ -77,11 +77,16 @@ jobs:
           # NO git runs in the checkout at all, not even tokenless: git there would read the checkout's config, alternates (core.alternateRefsCommand) and hooks while the step's env, which
           # holds the token, is an ancestor's (`ps -E`, /proc/<pid>/environ), and env -i on git alone cannot hide that. The note is fetched into a fresh bare relay repo and read from the
           # relay (`--git-dir`, which needs no commit object). Needs GITHUB_TOKEN and GITHUB_REPOSITORY in the step's env.
-          isolated_git() { # isolated_git <empty dir> <auth> <git args...>
-            local dir="$1" auth="$2"; shift 2
-            ( cd "$dir" && env -i PATH=/usr/bin:/bin HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent LANG=C GIT_CEILING_DIRECTORIES="$(dirname "$dir")" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
-              GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
-              /usr/bin/git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c credential.helper= -c gc.auto=0 -c maintenance.auto=false "$@" )
+          isolated_git() { # isolated_git <empty dir> <auth, or empty for no header> <git args...>
+            local dir="$1" auth="$2" parent; shift 2
+            parent="$(dirname "$dir")"
+            # The clean environment is built inside a subshell, by unsetting every exported variable and exporting the fixed set, and git is exec'd by its absolute path: no `env` from PATH is run, so the header is never on any process's argv
+            # (only in the environment of git itself). The header is one GIT_CONFIG_* entry.
+            ( cd "$dir" || exit 1
+              for exported in $(compgen -e); do unset "$exported" 2>/dev/null || true; done
+              export PATH=/usr/bin:/bin HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent LANG=C GIT_CEILING_DIRECTORIES="$parent" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+              if [ -n "$auth" ]; then export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"; fi
+              exec /usr/bin/git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c credential.helper= -c gc.auto=0 -c maintenance.auto=false "$@" )
           }
           isolated_auth() { ISOLATED_AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"; echo "::add-mask::${ISOLATED_AUTH}"; } # stdout of the step itself: the runner reads the mask there
           isolated_ls_remote() { # isolated_ls_remote <ref>...: the matching `git ls-remote` lines of this repository, in ISOLATED_OUT (not stdout: the mask command above must reach the runner)
@@ -98,10 +103,19 @@ jobs:
               || { rm -rf "$ISOLATED_ROOT"; return 1; }
           }
           isolated_note_show() { # isolated_note_show <ref> <sha>: the note of <sha> (the noted commit, which the relay does not hold) read from the relay with no token and no checkout
-            ( cd "$ISOLATED_ROOT" && env -i PATH=/usr/bin:/bin HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent LANG=C GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
-              /usr/bin/git -c core.hooksPath=/dev/null -c core.fsmonitor=false --git-dir="$ISOLATED_RELAY" notes --ref="$1" show "$2" )
+            isolated_git "$ISOLATED_ROOT" "" --git-dir="$ISOLATED_RELAY" notes --ref="$1" show "$2"
           }
           isolated_relay_done() { [ -z "${ISOLATED_ROOT:-}" ] || rm -rf "$ISOLATED_ROOT"; ISOLATED_ROOT=; } # safe under set -u when no fetch ran
+          isolated_branch_holds() { # isolated_branch_holds <sha>: 0 when a branch of this repository holds the commit. The branches' history (commits, no file contents) is fetched into a fresh bare relay repo and read there with no token and no checkout; a commit of the fork network is in no branch, and an unreadable repository fails closed.
+            local sha="$1" found
+            isolated_auth; ISOLATED_ROOT="$(mktemp -d)"; ISOLATED_RELAY="${ISOLATED_ROOT}/relay.git"
+            isolated_git "$ISOLATED_ROOT" "$ISOLATED_AUTH" init -q --bare --template= "$ISOLATED_RELAY" \
+              && isolated_git "$ISOLATED_ROOT" "$ISOLATED_AUTH" --git-dir="$ISOLATED_RELAY" fetch -q --no-tags --filter=tree:0 "https://github.com/${GITHUB_REPOSITORY}.git" '+refs/heads/*:refs/remotes/origin/*' \
+              || { rm -rf "$ISOLATED_ROOT"; ISOLATED_ROOT=; return 2; }
+            found="$(isolated_git "$ISOLATED_ROOT" "" --git-dir="$ISOLATED_RELAY" for-each-ref --contains "$sha" refs/remotes/origin 2>/dev/null)" || found=
+            rm -rf "$ISOLATED_ROOT"; ISOLATED_ROOT=
+            [ -n "$found" ]
+          }
           isolated_ls_remote "refs/heads/${REF_NAME}" "refs/notes/${REF_NAME}"
           REFS="$ISOLATED_OUT"
           if [ -z "$REFS" ]; then
@@ -121,16 +135,27 @@ jobs:
           persist-credentials: false
       # XEMA-19017: a unit is graded for tokens and private keys before it can land, in every repository (a repository that lands only through land-queue has no other
       # scan), and before any of its code runs: the first step after the checkout of every first job. Only the commits of the range since the landing branch are scanned
-      # (a second or less; every commit is graded, a merge against the automatic re-merge of its parents (remerge), a NUL-holding text file as text), and a finding fails the run: a security refusal. The scan's action, script and rules come from the
+      # (a second or less; every commit is graded, a merge for what it adds over the automatic remerge of its parents (--diff-merges=remerge), a NUL-holding text file as text), and a finding fails the run: a security refusal. The scan's action, script and rules come from the
       # landing branch, never from the unit's tree, so a unit cannot allowlist itself or neuter the scan: its edit to them applies after it lands. The exemptions
       # (.gitleaksignore) are the landing branch's too; an inline gitleaks:allow is not honoured. The landing branch must carry
       # .github/actions/gitleaks: a repository gets that copy (generate-copies --only integration-pass) on its landing branch before its workflow is rendered.
+      # The landing tip the scan is based on is read HERE: the first step after the checkout, before any install, script or local action (no repository code has run), so the value comes from
+      # actions/checkout's own fetch alone. The trusted checkout below is pinned to it, and the scan takes its range base from that checkout's HEAD, never from a ref the job could have rewritten.
+      - name: Pin the landing branch's tip
+        if: steps.gate.outputs.finished != 'true'
+        id: landing-base
+        shell: bash
+        working-directory: xema-licensing
+        run: |
+          set -euo pipefail
+          sha="$(git --no-replace-objects rev-parse --verify "refs/remotes/origin/develop^{commit}")"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
       - name: Fetch the secret scan's action and rules from the landing branch
         if: steps.gate.outputs.finished != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: lq-gitleaks-base
-          ref: refs/heads/develop
+          ref: ${{ steps.landing-base.outputs.sha }}
           fetch-depth: 1
           sparse-checkout: |
             .github/actions/gitleaks
@@ -146,6 +171,7 @@ jobs:
         with:
           range-bases: refs/remotes/origin/develop
           trusted-config-dir: ${{ github.workspace }}/lq-gitleaks-base
+          trusted-base-sha: ${{ steps.landing-base.outputs.sha }}
           working-directory: xema-licensing
       - name: Mint the tools read token (xema-tools-reader App)
         if: steps.gate.outputs.finished != 'true'
@@ -221,11 +247,16 @@ jobs:
           # NO git runs in the checkout at all, not even tokenless: git there would read the checkout's config, alternates (core.alternateRefsCommand) and hooks while the step's env, which
           # holds the token, is an ancestor's (`ps -E`, /proc/<pid>/environ), and env -i on git alone cannot hide that. The note is fetched into a fresh bare relay repo and read from the
           # relay (`--git-dir`, which needs no commit object). Needs GITHUB_TOKEN and GITHUB_REPOSITORY in the step's env.
-          isolated_git() { # isolated_git <empty dir> <auth> <git args...>
-            local dir="$1" auth="$2"; shift 2
-            ( cd "$dir" && env -i PATH=/usr/bin:/bin HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent LANG=C GIT_CEILING_DIRECTORIES="$(dirname "$dir")" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
-              GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
-              /usr/bin/git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c credential.helper= -c gc.auto=0 -c maintenance.auto=false "$@" )
+          isolated_git() { # isolated_git <empty dir> <auth, or empty for no header> <git args...>
+            local dir="$1" auth="$2" parent; shift 2
+            parent="$(dirname "$dir")"
+            # The clean environment is built inside a subshell, by unsetting every exported variable and exporting the fixed set, and git is exec'd by its absolute path: no `env` from PATH is run, so the header is never on any process's argv
+            # (only in the environment of git itself). The header is one GIT_CONFIG_* entry.
+            ( cd "$dir" || exit 1
+              for exported in $(compgen -e); do unset "$exported" 2>/dev/null || true; done
+              export PATH=/usr/bin:/bin HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent LANG=C GIT_CEILING_DIRECTORIES="$parent" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+              if [ -n "$auth" ]; then export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"; fi
+              exec /usr/bin/git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c credential.helper= -c gc.auto=0 -c maintenance.auto=false "$@" )
           }
           isolated_auth() { ISOLATED_AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"; echo "::add-mask::${ISOLATED_AUTH}"; } # stdout of the step itself: the runner reads the mask there
           isolated_ls_remote() { # isolated_ls_remote <ref>...: the matching `git ls-remote` lines of this repository, in ISOLATED_OUT (not stdout: the mask command above must reach the runner)
@@ -242,10 +273,19 @@ jobs:
               || { rm -rf "$ISOLATED_ROOT"; return 1; }
           }
           isolated_note_show() { # isolated_note_show <ref> <sha>: the note of <sha> (the noted commit, which the relay does not hold) read from the relay with no token and no checkout
-            ( cd "$ISOLATED_ROOT" && env -i PATH=/usr/bin:/bin HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent LANG=C GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
-              /usr/bin/git -c core.hooksPath=/dev/null -c core.fsmonitor=false --git-dir="$ISOLATED_RELAY" notes --ref="$1" show "$2" )
+            isolated_git "$ISOLATED_ROOT" "" --git-dir="$ISOLATED_RELAY" notes --ref="$1" show "$2"
           }
           isolated_relay_done() { [ -z "${ISOLATED_ROOT:-}" ] || rm -rf "$ISOLATED_ROOT"; ISOLATED_ROOT=; } # safe under set -u when no fetch ran
+          isolated_branch_holds() { # isolated_branch_holds <sha>: 0 when a branch of this repository holds the commit. The branches' history (commits, no file contents) is fetched into a fresh bare relay repo and read there with no token and no checkout; a commit of the fork network is in no branch, and an unreadable repository fails closed.
+            local sha="$1" found
+            isolated_auth; ISOLATED_ROOT="$(mktemp -d)"; ISOLATED_RELAY="${ISOLATED_ROOT}/relay.git"
+            isolated_git "$ISOLATED_ROOT" "$ISOLATED_AUTH" init -q --bare --template= "$ISOLATED_RELAY" \
+              && isolated_git "$ISOLATED_ROOT" "$ISOLATED_AUTH" --git-dir="$ISOLATED_RELAY" fetch -q --no-tags --filter=tree:0 "https://github.com/${GITHUB_REPOSITORY}.git" '+refs/heads/*:refs/remotes/origin/*' \
+              || { rm -rf "$ISOLATED_ROOT"; ISOLATED_ROOT=; return 2; }
+            found="$(isolated_git "$ISOLATED_ROOT" "" --git-dir="$ISOLATED_RELAY" for-each-ref --contains "$sha" refs/remotes/origin 2>/dev/null)" || found=
+            rm -rf "$ISOLATED_ROOT"; ISOLATED_ROOT=
+            [ -n "$found" ]
+          }
           isolated_ls_remote "refs/heads/${REF_NAME}" "refs/notes/${REF_NAME}"
           REFS="$ISOLATED_OUT"
           if [ -z "$REFS" ]; then
@@ -265,16 +305,27 @@ jobs:
           persist-credentials: false
       # XEMA-19017: a unit is graded for tokens and private keys before it can land, in every repository (a repository that lands only through land-queue has no other
       # scan), and before any of its code runs: the first step after the checkout of every first job. Only the commits of the range since the landing branch are scanned
-      # (a second or less; every commit is graded, a merge against the automatic re-merge of its parents (remerge), a NUL-holding text file as text), and a finding fails the run: a security refusal. The scan's action, script and rules come from the
+      # (a second or less; every commit is graded, a merge for what it adds over the automatic remerge of its parents (--diff-merges=remerge), a NUL-holding text file as text), and a finding fails the run: a security refusal. The scan's action, script and rules come from the
       # landing branch, never from the unit's tree, so a unit cannot allowlist itself or neuter the scan: its edit to them applies after it lands. The exemptions
       # (.gitleaksignore) are the landing branch's too; an inline gitleaks:allow is not honoured. The landing branch must carry
       # .github/actions/gitleaks: a repository gets that copy (generate-copies --only integration-pass) on its landing branch before its workflow is rendered.
+      # The landing tip the scan is based on is read HERE: the first step after the checkout, before any install, script or local action (no repository code has run), so the value comes from
+      # actions/checkout's own fetch alone. The trusted checkout below is pinned to it, and the scan takes its range base from that checkout's HEAD, never from a ref the job could have rewritten.
+      - name: Pin the landing branch's tip
+        if: steps.gate.outputs.finished != 'true'
+        id: landing-base
+        shell: bash
+        working-directory: xema-licensing
+        run: |
+          set -euo pipefail
+          sha="$(git --no-replace-objects rev-parse --verify "refs/remotes/origin/develop^{commit}")"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
       - name: Fetch the secret scan's action and rules from the landing branch
         if: steps.gate.outputs.finished != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: lq-gitleaks-base
-          ref: refs/heads/develop
+          ref: ${{ steps.landing-base.outputs.sha }}
           fetch-depth: 1
           sparse-checkout: |
             .github/actions/gitleaks
@@ -290,6 +341,7 @@ jobs:
         with:
           range-bases: refs/remotes/origin/develop
           trusted-config-dir: ${{ github.workspace }}/lq-gitleaks-base
+          trusted-base-sha: ${{ steps.landing-base.outputs.sha }}
           working-directory: xema-licensing
       - name: Mint the tools read token (xema-tools-reader App)
         if: steps.gate.outputs.finished != 'true'

@@ -67,11 +67,16 @@ runs:
         # NO git runs in the checkout at all, not even tokenless: git there would read the checkout's config, alternates (core.alternateRefsCommand) and hooks while the step's env, which
         # holds the token, is an ancestor's (`ps -E`, /proc/<pid>/environ), and env -i on git alone cannot hide that. The note is fetched into a fresh bare relay repo and read from the
         # relay (`--git-dir`, which needs no commit object). Needs GITHUB_TOKEN and GITHUB_REPOSITORY in the step's env.
-        isolated_git() { # isolated_git <empty dir> <auth> <git args...>
-          local dir="$1" auth="$2"; shift 2
-          ( cd "$dir" && env -i PATH=/usr/bin:/bin HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent LANG=C GIT_CEILING_DIRECTORIES="$(dirname "$dir")" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
-            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
-            /usr/bin/git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c credential.helper= -c gc.auto=0 -c maintenance.auto=false "$@" )
+        isolated_git() { # isolated_git <empty dir> <auth, or empty for no header> <git args...>
+          local dir="$1" auth="$2" parent; shift 2
+          parent="$(dirname "$dir")"
+          # The clean environment is built inside a subshell, by unsetting every exported variable and exporting the fixed set, and git is exec'd by its absolute path: no `env` from PATH is run, so the header is never on any process's argv
+          # (only in the environment of git itself). The header is one GIT_CONFIG_* entry.
+          ( cd "$dir" || exit 1
+            for exported in $(compgen -e); do unset "$exported" 2>/dev/null || true; done
+            export PATH=/usr/bin:/bin HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent LANG=C GIT_CEILING_DIRECTORIES="$parent" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+            if [ -n "$auth" ]; then export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"; fi
+            exec /usr/bin/git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c credential.helper= -c gc.auto=0 -c maintenance.auto=false "$@" )
         }
         isolated_auth() { ISOLATED_AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"; echo "::add-mask::${ISOLATED_AUTH}"; } # stdout of the step itself: the runner reads the mask there
         isolated_ls_remote() { # isolated_ls_remote <ref>...: the matching `git ls-remote` lines of this repository, in ISOLATED_OUT (not stdout: the mask command above must reach the runner)
@@ -88,10 +93,19 @@ runs:
             || { rm -rf "$ISOLATED_ROOT"; return 1; }
         }
         isolated_note_show() { # isolated_note_show <ref> <sha>: the note of <sha> (the noted commit, which the relay does not hold) read from the relay with no token and no checkout
-          ( cd "$ISOLATED_ROOT" && env -i PATH=/usr/bin:/bin HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent LANG=C GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
-            /usr/bin/git -c core.hooksPath=/dev/null -c core.fsmonitor=false --git-dir="$ISOLATED_RELAY" notes --ref="$1" show "$2" )
+          isolated_git "$ISOLATED_ROOT" "" --git-dir="$ISOLATED_RELAY" notes --ref="$1" show "$2"
         }
         isolated_relay_done() { [ -z "${ISOLATED_ROOT:-}" ] || rm -rf "$ISOLATED_ROOT"; ISOLATED_ROOT=; } # safe under set -u when no fetch ran
+        isolated_branch_holds() { # isolated_branch_holds <sha>: 0 when a branch of this repository holds the commit. The branches' history (commits, no file contents) is fetched into a fresh bare relay repo and read there with no token and no checkout; a commit of the fork network is in no branch, and an unreadable repository fails closed.
+          local sha="$1" found
+          isolated_auth; ISOLATED_ROOT="$(mktemp -d)"; ISOLATED_RELAY="${ISOLATED_ROOT}/relay.git"
+          isolated_git "$ISOLATED_ROOT" "$ISOLATED_AUTH" init -q --bare --template= "$ISOLATED_RELAY" \
+            && isolated_git "$ISOLATED_ROOT" "$ISOLATED_AUTH" --git-dir="$ISOLATED_RELAY" fetch -q --no-tags --filter=tree:0 "https://github.com/${GITHUB_REPOSITORY}.git" '+refs/heads/*:refs/remotes/origin/*' \
+            || { rm -rf "$ISOLATED_ROOT"; ISOLATED_ROOT=; return 2; }
+          found="$(isolated_git "$ISOLATED_ROOT" "" --git-dir="$ISOLATED_RELAY" for-each-ref --contains "$sha" refs/remotes/origin 2>/dev/null)" || found=
+          rm -rf "$ISOLATED_ROOT"; ISOLATED_ROOT=
+          [ -n "$found" ]
+        }
         isolated_fetch_note "$NOTE_REF"
         # node prints the value only when the WHOLE string is 40 lowercase hex, else nothing.
         TOOLS_SHA="$(isolated_note_show "$NOTE_REF" "$GITHUB_SHA" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const v=JSON.parse(d).toolsSha;if(typeof v==="string"&&/^[0-9a-f]{40}$/.test(v))process.stdout.write(v)}catch{}})' || true)"
