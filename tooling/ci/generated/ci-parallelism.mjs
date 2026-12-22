@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // GENERATED from tooling/ci/ci-parallelism.mjs
-// source-sha256: 6db0ba01c903b9c6a9bad38079e3e25cb738514d881291ecbf00c521169ea074
+// source-sha256: 5738421e2e00e1b5074d46b52f13209717be24cf81ed0a95c370c8fcc4c2cc58
 // CI parallelism derived from the runner's REAL limits, not hand-picked per repo.
 //
 // This is the ONE canonical source. It is generated verbatim into each adopting
@@ -25,9 +25,13 @@
 //   turbo = clamp(min(floor(B / SLOT), floor(B / (JEST_BASE + JEST_WORKER))), 1, floor(C * TURBO_CORES_PERCENT / 100))
 //   jest  = clamp(min(floor((B / turbo - JEST_BASE) / JEST_WORKER), floor(C / turbo)), 1, JEST_WORKER_CAP)
 //   idle  = min(JEST_WORKER, H * WORKER_IDLE_HEAP_PERCENT / 100), H = the jest workers' V8 heap ceiling
-// Invariants, asserted at runtime: turbo * (JEST_BASE + jest * JEST_WORKER) <= B, turbo * jest <= C.
-import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+// XEMA_CI_TEST_TASKS = T (the tasks one turbo invocation runs together): turbo = T, jest = clamp(min(floor((B / T - JEST_BASE) / JEST_WORKER), max(1, floor(C / T))), 1, cap);
+//   never refused: when T * (JEST_BASE + JEST_WORKER) > B it warns (the runner layer's lever is XEMA_CI_TURBO_CONCURRENCY) and keeps one worker per task.
+// Invariants, asserted at runtime (without XEMA_CI_TEST_TASKS): turbo * (JEST_BASE + jest * JEST_WORKER) <= B, turbo * jest <= C.
+import { readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
+import process from 'node:process';
+import { setInterval } from 'node:timers';
 import { pathToFileURL } from 'node:url';
 import { getHeapStatistics } from 'node:v8';
 
@@ -41,7 +45,7 @@ export const Mode = Object.freeze({
 });
 
 const SAMPLE_INTERVAL_MS = 5000;
-// The sampler's own bound: it cannot outlive a job (the report step also stops it).
+// The sampler's own bound: it cannot outlive a job (the report step stops the pid the sampler step wrote, test-lane.yaml.tmpl).
 const SAMPLE_MAX_MS = 6 * 60 * 60 * 1000;
 const SAMPLE_FILE_ENV = 'XEMA_CI_SAMPLE_FILE';
 
@@ -107,6 +111,10 @@ export const WORKER_IDLE_HEAP_PERCENT = 75;
 
 // XEMA-9022: the share of the cores turbo may use, an integer 1-100; 50 is the long-standing floor(C / 2).
 export const TURBO_CORES_PERCENT = { env: 'XEMA_CI_TURBO_CORES_PERCENT', default: 50 };
+
+// The test tasks one turbo invocation runs together: the jest memory budget is split across them (each holds a jest parent and its workers),
+// so turbo x (JEST_BASE + jest x JEST_WORKER) <= budget holds for what really runs at once. Unset: sized by the core share.
+export const TEST_TASKS = { env: 'XEMA_CI_TEST_TASKS' };
 
 function parsePositiveInteger(text, source) {
   const value = text.trim();
@@ -197,6 +205,12 @@ export function readConstants(env) {
     }
     out.TURBO_CORES_PERCENT = value;
   }
+  const tasks = env[TEST_TASKS.env];
+  if (tasks !== undefined && tasks !== '') {
+    const value = parsePositiveInteger(tasks, TEST_TASKS.env);
+    if (value < 1) throw new Error(`${TEST_TASKS.env}: expected a positive integer, got ${JSON.stringify(tasks.trim().slice(0, 80))}`);
+    out.TEST_TASKS = value;
+  }
   return out;
 }
 
@@ -236,6 +250,23 @@ export function deriveParallelism({ memoryBytes, cores, constants, heapLimitByte
   if (!runsTests) {
     const turbo = clamp(Math.floor(budget / SLOT_BYTES), 1, coreCap);
     return { turbo, jest: null, budget, jestMemoryBytes: 0, workerIdleMemoryLimit: idleLimit };
+  }
+  if (constants.TEST_TASKS !== undefined) {
+    // XEMA_CI_TEST_TASKS: the invocation runs that many test tasks together. Never refused, never a turbo cap (owner 12-20: the runner layer caps, on
+    // OOM evidence): each task gets the workers its share holds, at least one. When one worker per task does not fit, the warning names the lever.
+    const tasks = constants.TEST_TASKS;
+    const jest = clamp(
+      Math.min(Math.floor((budget / tasks - JEST_BASE_BYTES) / JEST_WORKER_BYTES), Math.max(1, Math.floor(cores / tasks))),
+      1,
+      JEST_WORKER_CAP,
+    );
+    const need = JEST_BASE_BYTES + JEST_WORKER_BYTES;
+    const fits = Math.max(1, Math.floor(budget / need));
+    const warning = tasks * need > budget
+      ? `::warning::${tasks} test tasks run together and each needs at least ${need / MIB} MiB (jest base + one worker), ${(tasks * need) / MIB} MiB in all, ` +
+        `but the budget is ${budget / MIB} MiB: turbo is not capped here; set the repository variable ${EnvVar.TurboConcurrency} to ${fits} or less if the runner is killed`
+      : null;
+    return { turbo: tasks, jest, budget, jestMemoryBytes: tasks * (JEST_BASE_BYTES + jest * JEST_WORKER_BYTES), workerIdleMemoryLimit: idleLimit, warning };
   }
   const turboForOneJest = Math.floor(budget / (JEST_BASE_BYTES + JEST_WORKER_BYTES));
   const turbo = clamp(
@@ -337,18 +368,52 @@ export function reportPressure({ readFile }) {
   );
 }
 
+// Node options that take their value as the next argument (`--flag=value` is one token): that value is not the script.
+const NODE_SEPARATE_VALUE_FLAGS = new Set(['-r', '--require', '--import', '--loader', '--experimental-loader', '-e', '--eval', '-p', '--print', '-C', '--conditions', '--inspect-port', '--env-file', '--title', '--input-type']);
+
 /**
- * The RSS (bytes) of every jest process, read from /proc (Linux only, no `ps`): a jest worker is a child of jest-worker (processChild) or a
- * jest run, found by its cmdline; the RSS is VmRSS of its status. A process that exits between the listing and the read is skipped.
+ * True for a node process whose script (the first argv element after the executable that is neither a flag nor the value of a separate-value flag such as `--require x`) is a jest or vitest
+ * entry or worker. Judged from the argv elements, never from a word in the joined string: a pnpm, turbo or bash parent whose arguments
+ * mention jest is not a worker. `cmdline` is the raw /proc cmdline (NUL separated).
  */
-export function readWorkerRss({ listDir, readFile }) {
+export function isTestWorkerCmdline(cmdline) {
+  const argv = cmdline.split('\0').filter((a) => a !== '');
+  if (!/(^|\/)node(js)?$/.test(argv[0] ?? '')) return false;
+  let script;
+  for (let i = 1; i < argv.length; i++) {
+    const arg = argv[i];
+    if (!arg.startsWith('-')) {
+      script = arg;
+      break;
+    }
+    if (NODE_SEPARATE_VALUE_FLAGS.has(arg)) i++;
+  }
+  if (script === undefined) return false;
+  return /\/(jest-worker|jest|vitest)\//.test(script) || /(^|\/)(jest|vitest)(\.m?c?js)?$/.test(script) || /(^|\/)processChild\.js$/.test(script);
+}
+
+/**
+ * The RSS (bytes) of every jest or vitest worker process, read from /proc (Linux only, no `ps`): a process counts when isTestWorkerCmdline
+ * accepts its cmdline; the RSS is VmRSS of its status. A process that exits between the listing and the read is skipped.
+ * XEMA-18930: on a shared runner /proc lists other jobs' processes too, so a process counts only when its /proc/<pid>/cgroup equals
+ * /proc/self/cgroup (the sampler's own cgroup, which a cgroup namespace makes the job's container). The cgroup filter is used rather
+ * than the descendant tree because it needs no parent walk and survives reparenting of the nohup'd sampler. When the own cgroup is
+ * unreadable (no cgroup fs) the filter is off: this is measurement, never a gate. `procRoot` is a parameter for tests.
+ */
+export function readWorkerRss({ listDir, readFile, procRoot = '/proc' }) {
   const rss = [];
-  for (const entry of listDir('/proc')) {
+  let own;
+  try {
+    own = readFile(`${procRoot}/self/cgroup`);
+  } catch {
+    own = undefined;
+  }
+  for (const entry of listDir(procRoot)) {
     if (!/^\d+$/.test(entry)) continue;
     try {
-      const cmdline = readFile(`/proc/${entry}/cmdline`).replaceAll('\0', ' ');
-      if (!/jest-worker|processChild|\bjest\b/.test(cmdline)) continue;
-      const kib = /^VmRSS:\s+(\d+)\s+kB$/m.exec(readFile(`/proc/${entry}/status`));
+      if (own !== undefined && readFile(`${procRoot}/${entry}/cgroup`) !== own) continue;
+      if (!isTestWorkerCmdline(readFile(`${procRoot}/${entry}/cmdline`))) continue;
+      const kib = /^VmRSS:\s+(\d+)\s+kB$/m.exec(readFile(`${procRoot}/${entry}/status`));
       if (kib) rss.push(Number(kib[1]) * 1024);
     } catch {
       // gone between the listing and the read
@@ -387,7 +452,13 @@ export function describeSample(readFile, file) {
   } catch {
     return '';
   }
-  const peak = parseSample(text);
+  // XEMA-17304: an empty or half-written file (the sampler is killed mid-run) is no sample, never a failure of the report.
+  let peak;
+  try {
+    peak = parseSample(text);
+  } catch {
+    return ' | peak sample unreadable (empty or partial file), skipped';
+  }
   return ` | peak anon ${(peak.anon / GIB).toFixed(2)} GiB, max worker RSS ${(peak.maxRss / GIB).toFixed(2)} GiB, ${peak.workers} workers at that peak`;
 }
 
@@ -398,7 +469,9 @@ function runSampler(file) {
     try {
       const { anon } = readKeyedCounters((f) => readFileSync(f, 'utf8'), CgroupPath.V2MemoryStat, ['anon']);
       peak = foldSample(peak, anon, readWorkerRss({ listDir: readdirSync, readFile: (f) => readFileSync(f, 'utf8') }));
-      writeFileSync(file, `${formatSample(peak)}\n`);
+      // XEMA-17304: write beside, then rename into place (atomic on one filesystem), so a reader never sees a truncated file.
+      writeFileSync(`${file}.tmp`, `${formatSample(peak)}\n`);
+      renameSync(`${file}.tmp`, file);
     } catch {
       // a failed tick is a missed sample, never a failure of the job
     }
@@ -417,7 +490,7 @@ function parseArgs(argv) {
   let sampleFile;
   for (let i = 0; i < flags.length; i += 1) {
     if (flags[i] === '--report' && mode === Mode.Derive) mode = Mode.Report;
-    else if (flags[i] === '--sample' && mode === Mode.Derive && flags[i + 1] !== undefined) {
+    else if (flags[i] === '--sample' && mode === Mode.Derive && flags[i + 1] !== undefined && !flags[i + 1].startsWith('--')) {
       mode = Mode.Sample;
       sampleFile = flags[i + 1];
       i += 1;
@@ -443,6 +516,7 @@ function main(argv) {
   }
   const derived = deriveFromRunner({ readFile, availableCores: os.availableParallelism(), env: process.env, ...(jobClass === undefined ? {} : { jobClass }) });
   process.stderr.write(`${summarize(derived)}\n`);
+  if (derived.result.warning) process.stderr.write(`${derived.result.warning}\n`);
   process.stdout.write(`${toEnvLines(derived.result).join('\n')}\n`);
 }
 
