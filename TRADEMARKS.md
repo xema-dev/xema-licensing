@@ -1,6 +1,6 @@
 # Trademark Policy
 
-`Xema`, `Neuralchowder`, and associated logos are trademarks of Neuralchowder Inc.
+Xema and its logos are marks of the licensor of Xema.
 
 License grants for source code do not grant trademark rights except where explicitly required by the relevant license text.
 
