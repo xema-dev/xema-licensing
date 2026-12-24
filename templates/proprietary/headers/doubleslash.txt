@@ -1,2 +1,0 @@
-// Copyright (c) {{YEAR}} {{ORG}} All Rights Reserved.
-// SPDX-License-Identifier: LicenseRef-Xema-Proprietary

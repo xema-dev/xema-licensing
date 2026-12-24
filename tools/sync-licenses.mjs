@@ -64,6 +64,12 @@ async function main() {
       continue;
     }
 
+    // An archived repo takes no commit, so there is nothing to write into it.
+    if (repo.archived) {
+      console.log(`SKIP ${repo.name} (archived)`);
+      continue;
+    }
+
     if (repo.license === LicenseKind.Unresolved) {
       // No decision means there is nothing to write. Collected and reported as
       // a failure at the end so the rest of the fleet still syncs.
@@ -74,6 +80,12 @@ async function main() {
     const repoAbs = join(workspaceRoot, repo.path);
     if (!(await pathExists(repoAbs))) {
       throw new Error(`Target repo path does not exist: ${repo.path}`);
+    }
+
+    for (const pkg of repo.developer_packages ?? []) {
+      if (!(await pathExists(join(repoAbs, pkg.path, "package.json")))) {
+        throw new Error(`Developer package ${pkg.name} has no package.json at ${repo.path}/${pkg.path}`);
+      }
     }
 
     console.log(`APPLY ${repo.name} (${repo.license})`);

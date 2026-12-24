@@ -1,9 +1,10 @@
 # Change Dates
 
-Repositories licensed under the Xema Business Source License 1.1 convert to the
-**Mozilla Public License, Version 2.0** four years after each version is first
-publicly released. The Change Date is therefore **per version**, not per
-repository, and it is **derived** — never assigned by hand.
+No new version is released under the Xema Business Source License 1.1. Versions
+already published under it keep it, and each one converts to the **Mozilla Public
+License, Version 2.0** four years after it was first publicly released. The
+Change Date is therefore **per version**, not per repository, and it is
+**derived** — never assigned by hand.
 
 ```
 change_date(version) = first_public_release(version) + 4 years
@@ -28,20 +29,11 @@ wrong artifact here:
   full coverage for the other 22 — the exact failure mode this repository exists
   to prevent.
 
-A version's Change Date becomes unprovable only if one of two things breaks.
-Both are owner-maintained rules:
-
-1. **The rule stops shipping with the work.** The BSL LICENSE template states the
-   per-version derivation in its `Change Date` parameter, so every copy of the
-   Licensed Work tells its recipient how to compute its own Change Date. The
-   clause must stay in the template, and the Change License named in the
-   template, in `repos.manifest.json`, and in this document must agree.
-2. **A repository releases through an undeclared channel.** Every `bsl` repo in
-   `repos.manifest.json` must declare `release_channels` — where its public
-   releases happen and therefore where the authoritative first-public-release
-   timestamp is read from. A `bsl` repo with no declared channel is incomplete,
-   so a repository must not start publishing without the lookup path being written
-   down first.
+A published BSL version carries its own LICENSE, whose `Change Date` parameter
+tells its recipient how to compute the date. `release_channels` in
+`repos.manifest.json` records where each repository's public releases happened,
+and therefore where the authoritative first-public-release timestamp is read
+from. Keep those entries while any BSL version is short of its Change Date.
 
 ## Determining `first_public_release(version)`
 
@@ -56,11 +48,6 @@ released versions were never tagged.
 | `git_tag` | The GitHub Release publication timestamp (not the tag's commit date) | `gh release view <tag> --json publishedAt` |
 | `none` | No version has been publicly released; **no Change Date has started** | n/a — the `reason` field states why |
 
-A repository that is private and publishes nothing publicly has released nothing
+A repository that is private and published nothing publicly released nothing
 under the BSL, so no clock is running for any of its versions. That is what
 `kind: none` records, and it must carry a `reason`.
-
-## When a repository starts publishing
-
-Change `release_channels` in `repos.manifest.json` from `none` to the real channel in the same change that enables
-publishing. A `bsl` repo must always have a channel declared.
