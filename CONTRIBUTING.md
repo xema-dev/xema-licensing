@@ -2,15 +2,12 @@
 
 This repository accepts contributions through pull requests.
 
-## CLA Requirement
+## Written agreement
 
-By submitting a contribution, you agree that your contribution is subject to the Neuralchowder Contributor License Agreement (CLA).
+Outside contributions are accepted only after a written agreement with the licensor. Write to the contact below before you open a pull request.
 
-- Individual contributors must accept the ICLA.
-- Contributors acting for a company must ensure a CCLA is in place.
-
-Maintainers should ensure CLA status is satisfied before merge.
+Contact: licensing@neuralchowder.com
 
 ## Sign-offs
 
-A `Signed-off-by` line is welcome but does not replace CLA requirements.
+A `Signed-off-by` line is welcome but does not replace the written agreement.
