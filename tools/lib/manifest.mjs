@@ -12,9 +12,7 @@ export const LicenseKind = Object.freeze({
 
 export const LICENSE_KINDS = Object.freeze(Object.values(LicenseKind));
 
-// The `templates/<dir>` each license kind renders from. Single source: both
-// expectedFiles() and the header-template assertions read this map, so a kind
-// can never be looked up under two different directory names.
+// The `templates/<dir>` each license kind renders from.
 export const TEMPLATE_DIR = Object.freeze({
   [LicenseKind.Platform]: "platform",
   [LicenseKind.Apache]: "apache-2.0",
@@ -24,25 +22,7 @@ export const TEMPLATE_DIR = Object.freeze({
 // named per package in a repo entry's `developer_packages`.
 export const DEVELOPER_PACKAGE_TEMPLATE_DIR = "developer-package";
 
-// The comment-syntax variants of the per-file license header. Not rendered into
-// any repo by these tools today, but they carry {{ORG}} and are stamped into
-// source files by hand, so they are held to the same rendering assertions.
-export const HEADER_TEMPLATES = Object.freeze(["headers/hash.txt", "headers/doubleslash.txt"]);
-
-// Closed set. Where a repository's public releases happen, and therefore where
-// the authoritative first-public-release timestamp is read from. See
-// CHANGE-DATES.md.
-export const ReleaseChannelKind = Object.freeze({
-  Npm: "npm",
-  Oci: "oci",
-  GitTag: "git_tag",
-  None: "none",
-});
-
-export const RELEASE_CHANNEL_KINDS = Object.freeze(Object.values(ReleaseChannelKind));
-
 export const MANIFEST_JSON = "repos.manifest.json";
-export const CHANGE_DATES_DOC = "CHANGE-DATES.md";
 
 export async function loadManifest(baseDir) {
   const manifest = JSON.parse(await readFile(join(baseDir, MANIFEST_JSON), "utf8"));

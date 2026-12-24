@@ -31,8 +31,7 @@ set -euo pipefail
 
 ORG="xema-dev"
 REPOS=(
-  xema-kernel-contracts xema-kernel-sdk xema-biome-sdk xema-runtime-core
-  xema-apps identity-api event-hub-api llm-gateway-api
+  xema-base xema-apps identity-api event-hub-api llm-gateway-api
   billing-api xema-licensing
 )
 
