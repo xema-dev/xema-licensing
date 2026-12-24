@@ -5,10 +5,8 @@ import { join } from "node:path";
 // Closed set. A repo carries exactly one of these; `unresolved` is a declared
 // pending decision, not a license, and never renders files.
 export const LicenseKind = Object.freeze({
-  Bsl: "bsl",
+  Platform: "platform",
   Apache: "apache",
-  Mit: "mit",
-  Proprietary: "proprietary",
   Unresolved: "unresolved",
 });
 
@@ -18,11 +16,13 @@ export const LICENSE_KINDS = Object.freeze(Object.values(LicenseKind));
 // expectedFiles() and the header-template assertions read this map, so a kind
 // can never be looked up under two different directory names.
 export const TEMPLATE_DIR = Object.freeze({
-  [LicenseKind.Bsl]: "bsl-1.1",
+  [LicenseKind.Platform]: "platform",
   [LicenseKind.Apache]: "apache-2.0",
-  [LicenseKind.Mit]: "mit",
-  [LicenseKind.Proprietary]: "proprietary",
 });
+
+// Not a repo license kind: the license of the packages a biome author installs,
+// named per package in a repo entry's `developer_packages`.
+export const DEVELOPER_PACKAGE_TEMPLATE_DIR = "developer-package";
 
 // The comment-syntax variants of the per-file license header. Not rendered into
 // any repo by these tools today, but they carry {{ORG}} and are stamped into
@@ -62,62 +62,57 @@ export async function loadTemplate(baseDir, licenseKind, filename) {
 export function render(template, vars) {
   return template
     .replaceAll("{{ORG}}", vars.organization)
+    .replaceAll("{{LICENSOR}}", vars.licensor)
     .replaceAll("{{YEAR}}", String(vars.year))
     .replaceAll("{{CONTACT}}", vars.contact)
-    .replaceAll("{{REPO_NAME}}", vars.repoName)
-    .replaceAll("{{BSL_ADDITIONAL_USE_GRANT_SECTIONS}}", vars.bslAdditionalUseGrantSections || "");
+    .replaceAll("{{REPO_NAME}}", vars.repoName);
 }
 
 export function varsForRepo(manifest, repo) {
+  if (!manifest.licensor) {
+    throw new Error(`${MANIFEST_JSON} declares no licensor`);
+  }
   return {
+    licensor: manifest.licensor,
     organization: manifest.organization,
     year: manifest.copyright_year,
     contact: manifest.contact,
     repoName: repo.name,
-    bslAdditionalUseGrantSections: manifest.defaults?.bsl?.additional_use_grant_sections || "",
   };
 }
 
-// The LICENSE/NOTICE a repo must contain, keyed by filename. Returns null only
-// for `unresolved`, which callers must treat as a failure — never as a skip.
+// The LICENSE/NOTICE a repo must contain, keyed by filename, plus the LICENSE of
+// each of its developer packages. Returns null only for `unresolved`, which
+// callers must treat as a failure — never as a skip.
 export async function expectedFiles(baseDir, repo, vars) {
-  if (repo.license === LicenseKind.Bsl) {
-    const dir = TEMPLATE_DIR[LicenseKind.Bsl];
-    return {
-      LICENSE: render(await loadTemplate(baseDir, dir, "LICENSE.tmpl"), vars),
-      NOTICE: render(await loadTemplate(baseDir, dir, "NOTICE.tmpl"), vars),
-    };
-  }
-
-  if (repo.license === LicenseKind.Apache) {
-    const dir = TEMPLATE_DIR[LicenseKind.Apache];
-    return {
-      LICENSE: await loadTemplate(baseDir, dir, "LICENSE"),
-      NOTICE: render(await loadTemplate(baseDir, dir, "NOTICE.tmpl"), vars),
-    };
-  }
-
-  if (repo.license === LicenseKind.Mit) {
-    return {
-      LICENSE: render(await loadTemplate(baseDir, TEMPLATE_DIR[LicenseKind.Mit], "LICENSE.tmpl"), vars),
-    };
-  }
-
-  if (repo.license === LicenseKind.Proprietary) {
-    const dir = TEMPLATE_DIR[LicenseKind.Proprietary];
-    return {
-      LICENSE: render(await loadTemplate(baseDir, dir, "LICENSE.tmpl"), vars),
-      NOTICE: render(await loadTemplate(baseDir, dir, "NOTICE.tmpl"), vars),
-    };
-  }
-
   if (repo.license === LicenseKind.Unresolved) {
     return null;
   }
 
-  throw new Error(
-    `Unknown license kind '${repo.license}' for repo '${repo.name}' (expected one of ${LICENSE_KINDS.join(", ")})`,
-  );
+  const dir = TEMPLATE_DIR[repo.license];
+  if (!dir) {
+    throw new Error(
+      `Unknown license kind '${repo.license}' for repo '${repo.name}' (expected one of ${LICENSE_KINDS.join(", ")})`,
+    );
+  }
+
+  const licenseFile = repo.license === LicenseKind.Apache ? "LICENSE" : "LICENSE.tmpl";
+  const files = {
+    LICENSE: render(await loadTemplate(baseDir, dir, licenseFile), vars),
+    NOTICE: render(await loadTemplate(baseDir, dir, "NOTICE.tmpl"), vars),
+  };
+
+  const packages = repo.developer_packages ?? [];
+  if (packages.length > 0) {
+    const license = render(await loadTemplate(baseDir, DEVELOPER_PACKAGE_TEMPLATE_DIR, "LICENSE.tmpl"), vars);
+    for (const pkg of packages) {
+      if (!pkg.name || !pkg.path) {
+        throw new Error(`Invalid developer package in '${repo.name}': ${JSON.stringify(pkg)}`);
+      }
+      files[`${pkg.path}/LICENSE`] = license;
+    }
+  }
+  return files;
 }
 
 // An unresolved repo has no license decision, so it has no LICENSE to check and

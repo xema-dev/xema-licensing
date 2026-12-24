@@ -1,8 +1,9 @@
 {
   "name": "xema-licensing",
+  "author": "Xema",
   "private": true,
   "type": "module",
-  "license": "LicenseRef-Xema-BSL-1.1",
+  "license": "Apache-2.0",
   "scripts": {
     "sync": "node tools/sync-licenses.mjs"
   }

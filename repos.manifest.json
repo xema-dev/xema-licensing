@@ -1,5 +1,6 @@
 {
-  "organization": "Neuralchowder Inc.",
+  "organization": "Xema",
+  "licensor": "JRNJ Investimentos, Lda",
   "copyright_year": 2026,
   "contact": "licensing@neuralchowder.com",
   "scan_roots": [
@@ -8,71 +9,245 @@
     "submodules"
   ],
   "defaults": {
-    "bsl": {
-      "change_license": "Mozilla Public License, Version 2.0",
-      "change_date_policy": "Four years from first public release of each version",
-      "spdx": "LicenseRef-Xema-BSL-1.1",
-      "additional_use_grant_sections": "The following definitions and clarifications form part of, and govern\nthe interpretation of, the Additional Use Grant set out above.\n\n  1. \"Production Use\" means any use of the Licensed Work other than for\n     development, testing, evaluation, demonstration, experimentation,\n     benchmarking, or other non-production purposes.\n\n  2. \"Affiliate\" means any entity that, directly or indirectly,\n     controls, is controlled by, or is under common control with you,\n     where \"control\" means ownership of more than fifty percent (50%) of\n     the voting interests of the entity, or the power to direct its\n     management.\n\n  3. \"Third Party\" means any natural person or legal entity other than\n     you and your Affiliates.\n\n  4. \"Competitive Offering\" means any product or service, made available\n     to one or more Third Parties for a fee or other consideration\n     (including without limitation on a paid, subscription,\n     advertising-supported, hosted, or managed-service basis), that is\n     offered or marketed as, or that competes with, a software platform,\n     runtime, orchestration system, agent or automation system,\n     extension or distribution marketplace, or other software system\n     that provides, in substantial part, the same or substantially\n     similar capabilities as those provided by the Licensed Work. A\n     product or service is a Competitive Offering whether the Licensed\n     Work is provided in whole or in part, alone or bundled with other\n     software, and whether modified or unmodified.\n\n  5. Providing, hosting, or managing the Licensed Work for a Third Party,\n     or otherwise making the Licensed Work available to a Third Party as\n     a hosted or managed service such that the Third Party obtains the\n     principal value or functionality of the Licensed Work, is a\n     Competitive Offering and is not permitted by the Additional Use\n     Grant.\n\n  6. Subject to the foregoing, the Additional Use Grant permits you to\n     make Production Use of the Licensed Work for your own internal\n     business purposes and to build, operate, and provide your own\n     products and services to Third Parties, provided that the Licensed\n     Work itself (whether modified or unmodified) is not the product or\n     service, and is not a Competitive Offering, made available to those\n     Third Parties.\n\n  7. You may modify the Licensed Work and create derivative works for\n     any purpose permitted by this License. Any Production Use of such\n     modified or derivative works remains subject to the same\n     restrictions as the Licensed Work, including the prohibition on\n     Competitive Offerings.\n\n  8. Use of the Licensed Work by your own employees, contractors, and\n     agents, acting on your behalf and for your benefit, is not by\n     itself making the Licensed Work available to a Third Party.\n\n  9. Embedding or distributing the Licensed Work as a component of your\n     own product or service is permitted only where the Licensed Work\n     does not constitute the principal value of that product or service\n     and the product or service is not a Competitive Offering.\n\n  10. Nothing in this Additional Use Grant grants any right to use any\n      name, trademark, service mark, or logo of the Licensor or its\n      Affiliates, except as reasonably required for customary\n      attribution.\n\n  11. The rights stated in this Additional Use Grant are the maximum\n      rights granted for Production Use prior to the Change Date. Any\n      Production Use not expressly permitted requires a separate\n      commercial license from the Licensor.\n\n  12. If any provision of this Additional Use Grant is held invalid or\n      unenforceable, that provision shall be limited or eliminated to\n      the minimum extent necessary so that the remainder of this\n      Additional Use Grant, and of this License, remains in full force\n      and effect. The Licensor reserves all rights not expressly granted\n      by this License.\n"
+    "platform": {
+      "spdx": "LicenseRef-Xema-Platform"
+    },
+    "developer_package": {
+      "spdx": "LicenseRef-Xema-Developer-Package"
     },
     "apache": {
       "spdx": "Apache-2.0"
-    },
-    "mit": {
-      "spdx": "MIT"
-    },
-    "proprietary": {
-      "spdx": "LicenseRef-Xema-Proprietary"
     }
   },
   "repos": [
     {
+      "name": "xema-agent-runtimes",
+      "path": "repos/xema-agent-runtimes",
+      "license": "platform"
+    },
+    {
       "name": "xema-apps",
       "path": "repos/xema-apps",
-      "license": "proprietary"
+      "license": "platform",
+      "developer_packages": [
+        { "name": "@xemahq/channel-gateway-api-client", "path": "packages/clients/channel-gateway-api" },
+        { "name": "@xemahq/document-render-api-client", "path": "packages/clients/document-render-api" },
+        { "name": "@xemahq/memory-api-client", "path": "packages/clients/memory-api" },
+        { "name": "@xemahq/search-api-client", "path": "packages/clients/search-api" }
+      ]
     },
     {
       "name": "xema-base",
       "path": "repos/xema-base",
-      "license": "bsl",
+      "license": "platform",
       "release_channels": [
         {
           "kind": "npm",
           "registry": "https://registry.npmjs.org",
           "scope": "@xemahq"
         }
+      ],
+      "developer_packages": [
+        { "name": "@xemahq/activity-feed-api-client", "path": "packages/clients/activity-feed-api" },
+        { "name": "@xemahq/agent-runtime-bridge", "path": "biomes/agent-runtime/api/agent-session-api/packages/agent-runtime-bridge" },
+        { "name": "@xemahq/agent-runtime-contracts", "path": "biomes/agent-runtime/api/agent-session-api/packages/agent-runtime-contracts" },
+        { "name": "@xemahq/agent-session-api-client", "path": "packages/clients/agent-session-api" },
+        { "name": "@xemahq/agent-session-nexus-contract", "path": "packages/nexus-contracts/agent-session-nexus-contract" },
+        { "name": "@xemahq/agent-session-runtime", "path": "kernel/runtime/runtime/agent-session-runtime" },
+        { "name": "@xemahq/api-client-generator", "path": "kernel/sdk/sdks/api-client-generator" },
+        { "name": "@xemahq/app-nest", "path": "kernel/sdk/sdks/xema-app-nest" },
+        { "name": "@xemahq/app-platform-api-client", "path": "packages/clients/app-platform-api" },
+        { "name": "@xemahq/app-platform-contracts", "path": "biomes/app-platform/api/app-platform-api/packages/app-platform-contracts" },
+        { "name": "@xemahq/app-platform-ui", "path": "biomes/app-platform/api/app-platform-api/packages/app-platform-ui" },
+        { "name": "@xemahq/app-sdk", "path": "kernel/sdk/sdks/app-sdk" },
+        { "name": "@xemahq/artifact-store-api-client", "path": "packages/clients/artifact-store-api" },
+        { "name": "@xemahq/artifact-upload-nest", "path": "packages/sdks/artifact-upload-nest" },
+        { "name": "@xemahq/audit-log-api-client", "path": "packages/clients/audit-log-api" },
+        { "name": "@xemahq/audit-mirror-nest", "path": "packages/sdks/audit-mirror-nest" },
+        { "name": "@xemahq/authorization-api-client", "path": "packages/clients/authorization-api" },
+        { "name": "@xemahq/authorization-contracts", "path": "biomes/authorization/contracts" },
+        { "name": "@xemahq/authorization-facts-nest", "path": "packages/sdks/authorization-facts-nest" },
+        { "name": "@xemahq/authorization-nest", "path": "packages/sdks/authorization-nest" },
+        { "name": "@xemahq/authorized-data-nest", "path": "packages/sdks/authorized-data-nest" },
+        { "name": "@xemahq/biome-bundle-archive", "path": "packages/sdks/biome-bundle-archive" },
+        { "name": "@xemahq/biome-bundle-pack", "path": "packages/sdks/biome-bundle-pack" },
+        { "name": "@xemahq/biome-database-nest", "path": "kernel/sdk/sdks/biome-database-nest" },
+        { "name": "@xemahq/biome-governance-client", "path": "packages/sdks/biome-governance-client" },
+        { "name": "@xemahq/biome-host-api-client", "path": "packages/clients/biome-host-api" },
+        { "name": "@xemahq/biome-host-contracts", "path": "biomes/biome-host/contracts" },
+        { "name": "@xemahq/biome-host-internal-api-client", "path": "packages/clients/biome-host-internal-api" },
+        { "name": "@xemahq/biome-sdk", "path": "sdk/biome/sdks/biome-sdk" },
+        { "name": "@xemahq/biome-supply-chain", "path": "sdk/biome/sdks/biome-supply-chain" },
+        { "name": "@xemahq/biome-test-utils", "path": "sdk/biome/utils/biome-test-utils" },
+        { "name": "@xemahq/biome-web-remote-builder", "path": "sdk/biome/dsl/biome-web-remote-builder" },
+        { "name": "@xemahq/blob-storage", "path": "kernel/sdk/infra/blob-storage" },
+        { "name": "@xemahq/canopy-api-client", "path": "packages/clients/canopy-api" },
+        { "name": "@xemahq/capability-projection", "path": "kernel/sdk/sdks/capability-projection" },
+        { "name": "@xemahq/capability-registry-api-client", "path": "packages/clients/capability-registry-api" },
+        { "name": "@xemahq/capability-router-contracts", "path": "biomes/xema-capability-router/api/xema-capability-router/packages/capability-router-contracts" },
+        { "name": "@xemahq/composed-process-host", "path": "packages/sdks/composed-process-host" },
+        { "name": "@xemahq/connector-envelope-receiver-nest", "path": "packages/sdks/connector-envelope-receiver-nest" },
+        { "name": "@xemahq/connector-gateway-api-client", "path": "packages/clients/connector-gateway-api" },
+        { "name": "@xemahq/connector-sync-api-client", "path": "packages/clients/connector-sync-api" },
+        { "name": "@xemahq/console-react", "path": "packages/sdks/console-react" },
+        { "name": "@xemahq/container-registry-api-client", "path": "packages/clients/container-registry-api" },
+        { "name": "@xemahq/contracts", "path": "kernel/contracts/kernel/kernel-contracts" },
+        { "name": "@xemahq/contribution-sync-nest", "path": "kernel/sdk/sdks/contribution-sync-nest" },
+        { "name": "@xemahq/create-biome", "path": "sdk/biome/dsl/create-biome" },
+        { "name": "@xemahq/credential-broker-client-nest", "path": "packages/sdks/credential-broker-client-nest" },
+        { "name": "@xemahq/credential-broker-contracts", "path": "biomes/connector-platform/api/credential-broker-api/packages/credential-broker-contracts" },
+        { "name": "@xemahq/credential-custody", "path": "kernel/sdk/sdks/credential-custody" },
+        { "name": "@xemahq/credential-custody-azure-key-vault", "path": "kernel/sdk/sdks/credential-custody-azure-key-vault" },
+        { "name": "@xemahq/credential-custody-openbao", "path": "kernel/sdk/sdks/credential-custody-openbao" },
+        { "name": "@xemahq/decision-api-client", "path": "packages/clients/decision-api" },
+        { "name": "@xemahq/decision-contracts", "path": "biomes/decision/api/decision-api/packages/decision-contracts" },
+        { "name": "@xemahq/decision-plane-nest", "path": "biomes/decision/api/decision-api/packages/decision-plane-nest" },
+        { "name": "@xemahq/decision-ui", "path": "biomes/decision/api/decision-api/packages/decision-ui" },
+        { "name": "@xemahq/deliverable-specs-api-client", "path": "packages/clients/deliverable-specs-api" },
+        { "name": "@xemahq/distribution-resolver", "path": "kernel/runtime/sdks/distribution-resolver" },
+        { "name": "@xemahq/distribution-source-hash", "path": "kernel/runtime/sdks/distribution-source-hash" },
+        { "name": "@xemahq/doctor-contracts", "path": "packages/sdks/doctor-contracts" },
+        { "name": "@xemahq/doctor-core", "path": "packages/sdks/doctor-core" },
+        { "name": "@xemahq/doctor-react", "path": "packages/sdks/doctor-react" },
+        { "name": "@xemahq/document-renderer", "path": "kernel/sdk/sdks/document-renderer" },
+        { "name": "@xemahq/dsl", "path": "kernel/contracts/dsl/dsl" },
+        { "name": "@xemahq/durable-outbox", "path": "packages/sdks/durable-outbox" },
+        { "name": "@xemahq/edition-contracts", "path": "packages/edition/edition-contracts" },
+        { "name": "@xemahq/embedding-commitment-client-nest", "path": "biomes/agent-runtime/api/llm-registry-api/packages/embedding-commitment-client-nest" },
+        { "name": "@xemahq/entitlement-client", "path": "kernel/contracts/kernel/entitlement-client" },
+        { "name": "@xemahq/eslint-config", "path": "kernel/sdk/tooling/eslint-config" },
+        { "name": "@xemahq/events", "path": "kernel/runtime/runtime/events" },
+        { "name": "@xemahq/events-core", "path": "kernel/runtime/runtime/events-core" },
+        { "name": "@xemahq/hook-composition", "path": "kernel/runtime/sdks/hook-composition" },
+        { "name": "@xemahq/host-abi-node", "path": "packages/sdks/host-abi-node" },
+        { "name": "@xemahq/identity-directory-nest", "path": "kernel/sdk/sdks/identity-directory-nest" },
+        { "name": "@xemahq/installation-tenancy", "path": "packages/sdks/installation-tenancy" },
+        { "name": "@xemahq/json-schema-validation", "path": "kernel/sdk/sdks/json-schema-validation" },
+        { "name": "@xemahq/kernel-state-runtime", "path": "kernel/runtime/runtime/kernel-state-runtime" },
+        { "name": "@xemahq/knowledge-base-api-client", "path": "packages/clients/knowledge-base-api" },
+        { "name": "@xemahq/license-contracts", "path": "kernel/contracts/kernel/license-contracts" },
+        { "name": "@xemahq/license-verifier", "path": "kernel/contracts/kernel/license-verifier" },
+        { "name": "@xemahq/llm-client-nest", "path": "kernel/sdk/sdks/llm-client-nest" },
+        { "name": "@xemahq/managed-fetch", "path": "kernel/sdk/sdks/managed-fetch" },
+        { "name": "@xemahq/mcp-gateway-api-client", "path": "packages/clients/mcp-gateway-api" },
+        { "name": "@xemahq/migration-contract-steps", "path": "kernel/sdk/sdks/migration-contract-steps" },
+        { "name": "@xemahq/object-projection-nest", "path": "packages/sdks/object-projection-nest" },
+        { "name": "@xemahq/object-registry-api-client", "path": "packages/clients/object-registry-api" },
+        { "name": "@xemahq/observability-nest", "path": "kernel/sdk/sdks/observability-nest" },
+        { "name": "@xemahq/oidc-guard", "path": "kernel/contracts/kernel/oidc-guard" },
+        { "name": "@xemahq/oidc-issuer", "path": "kernel/contracts/kernel/oidc-issuer" },
+        { "name": "@xemahq/opencode-xema-plugin", "path": "biomes/agent-runtime/api/agent-session-api/packages/opencode-xema-plugin" },
+        { "name": "@xemahq/org-database-pool-api-client", "path": "packages/clients/org-database-pool-api" },
+        { "name": "@xemahq/org-design-system-contracts", "path": "packages/sdks/org-design-system-contracts" },
+        { "name": "@xemahq/org-design-system-nest", "path": "packages/sdks/org-design-system-nest" },
+        { "name": "@xemahq/org-erasure-graph-generator", "path": "kernel/sdk/sdks/org-erasure-graph-generator" },
+        { "name": "@xemahq/org-erasure-nest", "path": "kernel/sdk/sdks/org-erasure-nest" },
+        { "name": "@xemahq/peer-analysis", "path": "kernel/runtime/infra/peer-analysis" },
+        { "name": "@xemahq/platform-common", "path": "kernel/contracts/kernel/platform-common" },
+        { "name": "@xemahq/pnpm-plugin-one-version-line", "path": "kernel/sdk/tooling/pnpm-plugin-one-version-line" },
+        { "name": "@xemahq/presenter-admission-nest", "path": "packages/sdks/presenter-admission-nest" },
+        { "name": "@xemahq/principal-context-verifier", "path": "kernel/contracts/kernel/principal-context-verifier" },
+        { "name": "@xemahq/project-registry-api-client", "path": "packages/clients/project-registry-api" },
+        { "name": "@xemahq/public-gateway-api-client", "path": "packages/clients/public-gateway-api" },
+        { "name": "@xemahq/public-gateway-contracts", "path": "biomes/public-gateway/api/public-gateway-api/packages/public-gateway-contracts" },
+        { "name": "@xemahq/public-gateway-web", "path": "biomes/public-gateway/api/public-gateway-api/packages/public-gateway-web" },
+        { "name": "@xemahq/realtime-client", "path": "kernel/runtime/runtime/realtime-client" },
+        { "name": "@xemahq/realtime-stream", "path": "kernel/runtime/runtime/realtime-stream" },
+        { "name": "@xemahq/receiver-admission-nest", "path": "kernel/sdk/sdks/receiver-admission-nest" },
+        { "name": "@xemahq/redis-namespace-nest", "path": "packages/sdks/redis-namespace-nest" },
+        { "name": "@xemahq/redis-pool-contracts", "path": "biomes/redis-pool/api/redis-pool-api/packages/redis-pool-contracts" },
+        { "name": "@xemahq/registry", "path": "kernel/sdk/infra/registry" },
+        { "name": "@xemahq/repo-build-tooling", "path": "kernel/runtime/sdks/repo-build-tooling" },
+        { "name": "@xemahq/resource-governance-api-client", "path": "packages/clients/resource-governance-api" },
+        { "name": "@xemahq/resource-governance-contracts", "path": "biomes/resource-governance/api/resource-governance-api/packages/resource-governance-contracts" },
+        { "name": "@xemahq/resource-reservation-nest", "path": "packages/sdks/resource-reservation-nest" },
+        { "name": "@xemahq/retention-sweep-nest", "path": "packages/sdks/retention-sweep-nest" },
+        { "name": "@xemahq/revision-feed", "path": "kernel/runtime/sdks/revision-feed" },
+        { "name": "@xemahq/runner-link-api-client", "path": "packages/clients/runner-link-api" },
+        { "name": "@xemahq/sealed-credential", "path": "kernel/sdk/sdks/sealed-credential" },
+        { "name": "@xemahq/service-build-tooling", "path": "kernel/runtime/sdks/service-build-tooling" },
+        { "name": "@xemahq/service-client", "path": "kernel/sdk/sdks/service-client" },
+        { "name": "@xemahq/service-registry-nest", "path": "kernel/sdk/sdks/service-registry-nest" },
+        { "name": "@xemahq/skill-registry-api-client", "path": "packages/clients/skill-registry-api" },
+        { "name": "@xemahq/source-analysis", "path": "kernel/sdk/infra/source-analysis" },
+        { "name": "@xemahq/space-registry-api-client", "path": "packages/clients/space-registry-api" },
+        { "name": "@xemahq/space-resolver-nest", "path": "packages/sdks/space-resolver-nest" },
+        { "name": "@xemahq/template-registry-api-client", "path": "packages/clients/template-registry-api" },
+        { "name": "@xemahq/temporal-runtime", "path": "kernel/runtime/runtime/temporal-runtime" },
+        { "name": "@xemahq/temporal-test-server", "path": "kernel/runtime/runtime/temporal-test-server" },
+        { "name": "@xemahq/test-infra", "path": "kernel/sdk/tooling/test-infra" },
+        { "name": "@xemahq/test-infra-nest", "path": "kernel/sdk/sdks/test-infra-nest" },
+        { "name": "@xemahq/ui-kernel", "path": "kernel/sdk/ui/xema-ui-kernel" },
+        { "name": "@xemahq/url-path-guard", "path": "packages/sdks/url-path-guard" },
+        { "name": "@xemahq/user-hub-api-client", "path": "packages/clients/user-hub-api" },
+        { "name": "@xemahq/web-biome-react", "path": "kernel/sdk/ui/xema-web-biome-react" },
+        { "name": "@xemahq/web-biome-styles", "path": "packages/sdks/web-biome-styles" },
+        { "name": "@xemahq/web-host-core", "path": "kernel/sdk/ui/xema-web-host-core" },
+        { "name": "@xemahq/web-host-next", "path": "kernel/sdk/ui/xema-web-host-next" },
+        { "name": "@xemahq/web-host-react", "path": "kernel/sdk/ui/xema-web-host-react" },
+        { "name": "@xemahq/work-api-client", "path": "packages/clients/work-api" },
+        { "name": "@xemahq/worker-runtime-opencode", "path": "biomes/agent-runtime/api/agent-session-api/packages/worker-runtime-opencode" },
+        { "name": "@xemahq/workflow-client-nest", "path": "packages/sdks/workflow-client-nest" },
+        { "name": "@xemahq/workflow-engine-api-client", "path": "packages/clients/workflow-engine-api" },
+        { "name": "@xemahq/workload-identity", "path": "kernel/sdk/sdks/workload-identity" },
+        { "name": "@xemahq/workload-runtime-api-client", "path": "packages/clients/workload-runtime-api" },
+        { "name": "@xemahq/workspace-orchestrator-api-client", "path": "packages/clients/workspace-orchestrator-api" },
+        { "name": "@xemahq/xema", "path": "cli" },
+        { "name": "@xemahq/xema-decorators", "path": "kernel/sdk/sdks/xema-decorators" },
+        { "name": "@xemahq/xema-npm-auth-plugin", "path": "kernel/runtime/runtime/xema-npm-auth-plugin" },
+        { "name": "@xemahq/xema-service-nest", "path": "kernel/sdk/sdks/xema-service-nest" },
+        { "name": "@xemahq/xema-shell-api-client", "path": "packages/clients/xema-shell-api" }
       ]
     },
     {
       "name": "xema-biome-sdk",
       "path": "repos/xema-biome-sdk",
-      "license": "bsl",
+      "license": "platform",
       "release_channels": [
         {
           "kind": "npm",
           "registry": "https://registry.npmjs.org",
           "scope": "@xemahq"
         }
-      ]
+      ],
+      "archived": true,
+      "$comment": "Archived on GitHub: its code and packages moved into xema-base. Nothing is rendered into it. Versions published from it keep the terms they were published under."
     },
     {
       "name": "xema-cli",
       "path": "repos/xema-cli",
-      "license": "apache"
+      "license": "platform",
+      "archived": true,
+      "$comment": "Archived on GitHub: its code and packages moved into xema-base. Nothing is rendered into it. Versions published from it keep the terms they were published under."
+    },
+    {
+      "name": "xema-connectors",
+      "path": "repos/xema-connectors",
+      "license": "platform"
+    },
+    {
+      "name": "xema-developers",
+      "path": "repos/xema-developers",
+      "license": "platform"
     },
     {
       "name": "xema-docs",
       "path": "repos/xema-docs",
-      "license": "apache"
+      "license": "platform"
     },
     {
       "name": "xema-kernel-contracts",
       "path": "repos/xema-kernel-contracts",
-      "license": "apache"
+      "license": "platform",
+      "archived": true,
+      "$comment": "Archived on GitHub: its code and packages moved into xema-base. Nothing is rendered into it. Versions published from it keep the terms they were published under."
     },
     {
       "name": "xema-kernel-sdk",
       "path": "repos/xema-kernel-sdk",
-      "license": "apache"
+      "license": "platform",
+      "archived": true,
+      "$comment": "Archived on GitHub: its code and packages moved into xema-base. Nothing is rendered into it. Versions published from it keep the terms they were published under."
     },
     {
       "name": "xema-licensing",
@@ -82,53 +257,61 @@
     {
       "name": "xema-operator",
       "path": "repos/xema-operator",
-      "license": "proprietary"
+      "license": "platform"
     },
     {
       "name": "xema-runtime-core",
       "path": "repos/xema-runtime-core",
-      "license": "apache"
+      "license": "platform",
+      "archived": true,
+      "$comment": "Archived on GitHub: its code and packages moved into xema-base. Nothing is rendered into it. Versions published from it keep the terms they were published under."
     },
     {
       "name": "xema-store-api",
       "path": "repos/xema-store-api",
-      "license": "proprietary"
+      "license": "platform"
     },
     {
       "name": "xema-appliance",
       "path": "repos-infra/xema-appliance",
-      "license": "proprietary"
+      "license": "platform"
     },
     {
       "name": "xema-control-plane",
       "path": "repos-infra/xema-control-plane",
-      "license": "proprietary"
+      "license": "platform"
     },
     {
       "name": "xema-deploy",
       "path": "repos-infra/xema-deploy",
-      "license": "proprietary"
+      "license": "platform"
     },
     {
       "name": "xema-distributions",
       "path": "repos-infra/xema-distributions",
-      "license": "proprietary",
+      "license": "platform",
       "$comment": "RESOLVED 2026-07-31 by the split option. This repo keeps the commercial and internal editions (cloud, appliance-base, appliance-lean, minimal, starter, xema-internal), the delivery/entitlement plane, and the verifier trust policy — all of which disclose commercial edition composition and our signer policy. The publishable editions (core, oss) plus the resolution engine and the public Sigstore trusted root move to xema-distributions-open."
     },
     {
       "name": "xema-fleet",
       "path": "repos-infra/xema-fleet",
-      "license": "proprietary"
+      "license": "platform"
     },
     {
       "name": "xema-infra-services",
       "path": "repos-infra/xema-infra-services",
-      "license": "proprietary"
+      "license": "platform"
     },
     {
       "name": "xema-infra-terraform",
       "path": "repos-infra/xema-infra-terraform",
-      "license": "apache"
+      "license": "apache",
+      "$comment": "Stays public under Apache-2.0 while installs need it public; it closes after that (owner 2026-12-24)."
+    },
+    {
+      "name": "xema-pipelines",
+      "path": "repos-infra/xema-pipelines",
+      "license": "platform"
     },
     {
       "name": "xema-terraform-provider",
@@ -138,7 +321,7 @@
     {
       "name": "billing-api",
       "path": "submodules/billing-api",
-      "license": "bsl",
+      "license": "platform",
       "release_channels": [
         {
           "kind": "npm",
@@ -150,43 +333,55 @@
     {
       "name": "event-hub-api",
       "path": "submodules/event-hub-api",
-      "license": "bsl",
+      "license": "platform",
       "release_channels": [
         {
           "kind": "npm",
           "registry": "https://registry.npmjs.org",
           "scope": "@xemahq"
         }
+      ],
+      "developer_packages": [
+        { "name": "@xemahq/event-hub-client", "path": "packages/event-hub-client" }
       ]
     },
     {
       "name": "identity-api",
       "path": "submodules/identity-api",
-      "license": "bsl",
+      "license": "platform",
       "release_channels": [
         {
           "kind": "npm",
           "registry": "https://registry.npmjs.org",
           "scope": "@xemahq"
         }
+      ],
+      "developer_packages": [
+        { "name": "@xemahq/identity-api-client", "path": "packages/clients/identity-api" },
+        { "name": "@xemahq/identity-client", "path": "packages/identity-client" },
+        { "name": "@xemahq/identity-internal-api-client", "path": "packages/clients/identity-internal-api" }
       ]
     },
     {
       "name": "llm-gateway-api",
       "path": "submodules/llm-gateway-api",
-      "license": "bsl",
+      "license": "platform",
       "release_channels": [
         {
           "kind": "npm",
           "registry": "https://registry.npmjs.org",
           "scope": "@xemahq"
         }
+      ],
+      "developer_packages": [
+        { "name": "@xemahq/llm-gateway-api-client", "path": "packages/clients/llm-gateway-api" },
+        { "name": "@xemahq/llm-gateway-contract", "path": "packages/contract" }
       ]
     },
     {
       "name": "xema-host-web",
       "path": "submodules/xema-host-web",
-      "license": "bsl",
+      "license": "platform",
       "release_channels": [
         {
           "kind": "none",
