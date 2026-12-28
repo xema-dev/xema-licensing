@@ -328,6 +328,9 @@
           "registry": "https://registry.npmjs.org",
           "scope": "@xemahq"
         }
+      ],
+      "developer_packages": [
+        { "name": "@xemahq/billing-api-client", "path": "packages/clients/billing-api" }
       ]
     },
     {
