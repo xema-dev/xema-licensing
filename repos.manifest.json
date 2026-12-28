@@ -378,6 +378,7 @@
       ],
       "developer_packages": [
         { "name": "@xemahq/llm-gateway-api-client", "path": "packages/clients/llm-gateway-api" },
+        { "name": "@xemahq/llm-gateway-internal-api-client", "path": "packages/clients/llm-gateway-internal-api" },
         { "name": "@xemahq/llm-gateway-contract", "path": "packages/contract" }
       ]
     },
